@@ -94,6 +94,30 @@ test('truncates very long summary to cap', () => {
   assert.ok(r.articles[0].summary.length <= 400);
 });
 
+test('item without pubDate falls back to channel pubDate', () => {
+  const xml = `<rss version="2.0"><channel><title>T</title>
+  <pubDate>Thu, 10 Dec 2026 07:03:22 GMT</pubDate>
+  <item><title>A</title><link>https://a/1</link></item></channel></rss>`;
+  const r = RSSLib.parseFeed(xml, 123);
+  const expected = new Date('Thu, 10 Dec 2026 07:03:22 GMT').getTime();
+  assert.strictEqual(r.articles[0].pubDate, expected);
+});
+
+test('item with pubDate keeps its own date over channel', () => {
+  const xml = `<rss version="2.0"><channel><title>T</title>
+  <pubDate>Thu, 10 Dec 2026 07:03:22 GMT</pubDate>
+  <item><title>A</title><link>https://a/1</link><pubDate>Wed, 01 Jan 2020 00:00:00 GMT</pubDate></item></channel></rss>`;
+  const r = RSSLib.parseFeed(xml, 123);
+  assert.strictEqual(r.articles[0].pubDate, new Date('Wed, 01 Jan 2020 00:00:00 GMT').getTime());
+});
+
+test('item without date and without channel date falls back to fetchedAt', () => {
+  const xml = `<rss version="2.0"><channel><title>T</title>
+  <item><title>A</title><link>https://a/1</link></item></channel></rss>`;
+  const r = RSSLib.parseFeed(xml, 777);
+  assert.strictEqual(r.articles[0].pubDate, 777);
+});
+
 test('parses RSS preceded by xml-stylesheet processing instruction', () => {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <?xml-stylesheet href="/rss.xsl" type="text/xsl"?>

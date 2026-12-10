@@ -28,6 +28,15 @@ test('does not resurrect read=false for read article', () => {
   assert.strictEqual(RSSLib.mergeArticles(existing, incoming)[0].read, true);
 });
 
+test('keeps existing pubDate when re-fetched article has a different date', () => {
+  const existing = [{ id: 'a', title: 'A', link: 'l', pubDate: 100, read: false }];
+  const incoming = [{ id: 'a', title: 'A2', link: 'l', pubDate: 999 }];
+  const out = RSSLib.mergeArticles(existing, incoming);
+  const a = out.find(x => x.id === 'a');
+  assert.strictEqual(a.pubDate, 100);
+  assert.strictEqual(a.title, 'A2');
+});
+
 test('carries summary on new and updated articles', () => {
   const existing = [{ id: 'a', title: 'A', link: 'l', pubDate: 1, read: false, summary: 'old' }];
   const incoming = [
