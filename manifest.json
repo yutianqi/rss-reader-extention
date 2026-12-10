@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "RSS 快速阅读",
+  "version": "0.1.0",
+  "description": "快速扫一眼未读 RSS 文章",
+  "permissions": ["storage", "unlimitedStorage", "alarms", "contextMenus", "scripting", "activeTab"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "RSS 快速阅读",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

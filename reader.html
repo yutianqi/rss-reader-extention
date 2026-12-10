@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RSS 快速阅读</title>
+  <link rel="stylesheet" href="reader.css" />
+</head>
+<body>
+  <nav class="tabs">
+    <button class="tab active" data-tab="reader">Reader</button>
+    <button class="tab" data-tab="feeds">订阅管理</button>
+    <button class="tab" data-tab="settings">恢复/备份</button>
+  </nav>
+
+  <main class="content">
+    <section id="view-reader" class="view active">
+      <div class="channels-pane">
+        <input id="channel-search" class="channel-search" type="search" placeholder="搜索频道" />
+        <aside id="channels" class="channels"></aside>
+      </div>
+      <div class="main-pane">
+        <div id="channel-header" class="channel-header"></div>
+        <div id="articles" class="articles"></div>
+      </div>
+    </section>
+
+    <section id="view-feeds" class="view">
+      <div class="settings-inner">
+        <div id="discover-section" class="discover-section" hidden>
+          <p id="discover-page" class="hint"></p>
+          <div id="discover-list" class="discover-list"></div>
+        </div>
+
+        <div class="card">
+          <h2>批量导入订阅</h2>
+          <p class="hint">每行一条，格式：<code>名称###RSS地址</code></p>
+          <textarea id="bulk" rows="6" placeholder="科技###https://example.com/feed&#10;视频###https://example.com/rss"></textarea>
+          <button id="import-btn" class="primary">导入</button>
+          <div id="import-result" class="import-result"></div>
+        </div>
+
+        <div class="card">
+          <h2>我的订阅</h2>
+          <input id="feed-search" class="feed-search" type="search" placeholder="搜索订阅（标题或地址）" />
+          <div id="feed-list" class="feed-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-settings" class="view">
+      <div class="settings-inner">
+        <h2>备份与恢复</h2>
+        <p class="hint">导出包含订阅与已读/未读状态的备份文件；重装扩展后可导入恢复。</p>
+        <div class="backup-actions">
+          <button id="export-btn" class="primary">导出备份</button>
+          <button id="import-backup-btn">导入备份</button>
+          <input id="import-backup-file" type="file" accept="application/json,.json" hidden />
+        </div>
+        <div id="backup-result" class="import-result"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="lib/id.js"></script>
+  <script src="lib/store.js"></script>
+  <script src="lib/backup.js"></script>
+  <script src="reader.js"></script>
+</body>
+</html>
