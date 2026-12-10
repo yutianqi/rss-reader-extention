@@ -165,7 +165,7 @@ function renderArticleItem(article) {
   if (article.summary) {
     item.appendChild(el('div', 'article-summary', article.summary));
   }
-  item.addEventListener('click', () => openArticle(article));
+  item.addEventListener('click', () => openArticle(article, item));
   return item;
 }
 
@@ -352,7 +352,7 @@ function onArticlesScroll() {
   ensureLoadMore();
 }
 
-async function openArticle(article) {
+async function openArticle(article, rowEl) {
   if (article.link) chrome.tabs.create({ url: article.link });
   const feedId = state.selectedFeedId;
   if (!feedId) return;
@@ -361,8 +361,10 @@ async function openArticle(article) {
   const target = list.find(x => x.id === article.id);
   if (target && !target.read) {
     target.read = true;
+    article.read = true;
     state.articles = articles;
     await saveArticlesSelf({ [feedId]: list });
+    if (rowEl && rowEl.parentNode) rowEl.replaceWith(renderArticleItem(article));
     renderChannels();
   }
 }
