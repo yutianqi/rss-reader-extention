@@ -9,6 +9,7 @@
 <body>
   <nav class="tabs">
     <button class="tab active" data-tab="reader">Reader</button>
+    <button class="tab" data-tab="starred">收藏</button>
     <button class="tab" data-tab="feeds">订阅管理</button>
     <button class="tab" data-tab="settings">恢复/备份</button>
   </nav>
@@ -22,6 +23,12 @@
       <div class="main-pane">
         <div id="channel-header" class="channel-header"></div>
         <div id="articles" class="articles"></div>
+      </div>
+    </section>
+
+    <section id="view-starred" class="view">
+      <div class="starred-pane">
+        <div id="starred" class="articles"></div>
       </div>
     </section>
 

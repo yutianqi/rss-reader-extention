@@ -36,6 +36,32 @@ async function markRead(feedId, articleId) {
   }
 }
 
+async function toggleStar(feedId, articleId) {
+  const articles = await RSSLib.loadArticles();
+  const list = articles[feedId] || [];
+  const target = list.find(x => x.id === articleId);
+  if (!target) return;
+  target.starred = !target.starred;
+  await RSSLib.saveArticles({ [feedId]: list });
+}
+
+async function deleteArticle(feedId, articleId) {
+  const articles = await RSSLib.loadArticles();
+  const list = articles[feedId] || [];
+  const idx = list.findIndex(x => x.id === articleId);
+  if (idx === -1) return;
+  list.splice(idx, 1);
+
+  const data = await getStorage(['deleted']);
+  const deleted = data.deleted || {};
+  const delList = deleted[feedId] || [];
+  if (!delList.includes(articleId)) delList.push(articleId);
+  deleted[feedId] = delList.slice(-2000);
+
+  await RSSLib.saveArticles({ [feedId]: list });
+  await setStorage({ deleted });
+}
+
 function render(items) {
   const list = document.getElementById('list');
   list.textContent = '';
@@ -73,8 +99,33 @@ function render(items) {
       main();
     });
 
+    const starBtn = document.createElement('button');
+    starBtn.className = 'mark-star' + (item.starred ? ' starred' : '');
+    starBtn.textContent = item.starred ? '★' : '☆';
+    starBtn.title = item.starred ? '取消收藏' : '收藏';
+    starBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await toggleStar(item.feedId, item.id);
+      main();
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'mark-delete';
+    delBtn.textContent = '删除';
+    delBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await deleteArticle(item.feedId, item.id);
+      main();
+    });
+
+    const actions = document.createElement('span');
+    actions.className = 'item-actions';
+    actions.appendChild(readBtn);
+    actions.appendChild(starBtn);
+    actions.appendChild(delBtn);
+
     meta.appendChild(feed);
-    meta.appendChild(readBtn);
+    meta.appendChild(actions);
     el.appendChild(meta);
 
     el.addEventListener('click', async () => {

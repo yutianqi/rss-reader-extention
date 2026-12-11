@@ -227,7 +227,12 @@ function ensureInfrastructure() {
   });
 }
 
-async function slimStoredData() {
+const STORE_MIGRATION_VERSION = 2;
+
+async function migrateOnce() {
+  const meta = await getStorage(['storeVersion']);
+  if ((meta.storeVersion || 0) >= STORE_MIGRATION_VERSION) return;
+
   const articles = await RSSLib.loadArticles();
   const patch = {};
   for (const feedId of Object.keys(articles)) {
@@ -244,6 +249,7 @@ async function slimStoredData() {
   if (Object.keys(patch).length) {
     try { await RSSLib.saveArticlesBatched(patch); } catch (e) { /* best effort */ }
   }
+
   const data = await getStorage(['deleted']);
   const deleted = data.deleted || {};
   let changedDel = false;
@@ -254,16 +260,18 @@ async function slimStoredData() {
   if (changedDel) {
     try { await setStorage({ deleted }); } catch (e) { /* best effort */ }
   }
+
+  try { await setStorage({ storeVersion: STORE_MIGRATION_VERSION }); } catch (e) { /* best effort */ }
 }
 
 chrome.runtime.onInstalled.addListener(() => {
   ensureInfrastructure();
-  slimStoredData().then(refreshAll);
+  migrateOnce().then(refreshAll);
 });
 
 chrome.runtime.onStartup.addListener(() => {
   ensureInfrastructure();
-  slimStoredData().then(updateBadge);
+  migrateOnce().then(updateBadge);
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {

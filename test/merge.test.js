@@ -37,6 +37,31 @@ test('keeps existing pubDate when re-fetched article has a different date', () =
   assert.strictEqual(a.title, 'A2');
 });
 
+test('new articles are not starred by default', () => {
+  const out = RSSLib.mergeArticles([], [{ id: 'a', title: 'A', link: 'l', pubDate: 1 }]);
+  assert.strictEqual(out[0].starred, false);
+});
+
+test('preserves starred flag on existing articles', () => {
+  const existing = [{ id: 'a', title: 'A', link: 'l', pubDate: 1, starred: true }];
+  const out = RSSLib.mergeArticles(existing, [{ id: 'a', title: 'A', link: 'l', pubDate: 1 }]);
+  assert.strictEqual(out.find(x => x.id === 'a').starred, true);
+});
+
+test('trim keeps starred articles beyond limit and fills with newest unstarred', () => {
+  const existing = [];
+  const incoming = [];
+  for (let i = 0; i < 5; i++) {
+    incoming.push({ id: 'id' + i, title: 'T' + i, link: 'l', pubDate: i });
+  }
+  existing.push({ id: 'old-star', title: 'S', link: 'l', pubDate: -100, starred: true });
+  const out = RSSLib.mergeArticles(existing, incoming, 3);
+  assert.ok(out.find(x => x.id === 'old-star'), 'starred kept even though oldest');
+  const unstarred = out.filter(x => !x.starred);
+  assert.strictEqual(unstarred.length, 2);
+  assert.deepStrictEqual(unstarred.map(x => x.pubDate), [4, 3]);
+});
+
 test('carries summary on new and updated articles', () => {
   const existing = [{ id: 'a', title: 'A', link: 'l', pubDate: 1, read: false, summary: 'old' }];
   const incoming = [

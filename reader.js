@@ -8,6 +8,8 @@ const state = {
   searchQuery: '',
   feedSearchQuery: '',
   currentSorted: [],
+  starredSorted: [],
+  renderedStarred: PAGE_SIZE,
   selfChangeSkips: 0
 };
 
@@ -46,8 +48,25 @@ function sortedArticles(feedId) {
   return (state.articles[feedId] || []).slice().sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0));
 }
 
-function latestPubDate(feedId) {
-  const list = state.articles[feedId] || [];
+function feedNameById(feedId) {
+  const feed = state.feeds.find(f => f.id === feedId);
+  return feed ? feed.name : '';
+}
+
+function collectStarred() {
+  const items = [];
+  for (const feedId of Object.keys(state.articles || {})) {
+    for (const a of state.articles[feedId] || []) {
+      if (a.starred) {
+        items.push(Object.assign({ feedId, feedName: feedNameById(feedId) }, a));
+      }
+    }
+  }
+  items.sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0));
+  return items;
+}
+
+function latestPubDate(feedId) {  const list = state.articles[feedId] || [];
   let max = 0;
   for (const a of list) {
     if ((a.pubDate || 0) > max) max = a.pubDate || 0;
@@ -150,6 +169,14 @@ function renderArticleItem(article) {
   });
   titleRow.appendChild(toggleBtn);
 
+  const starBtn = el('button', 'article-star' + (article.starred ? ' starred' : ''), article.starred ? '★' : '☆');
+  starBtn.title = article.starred ? '取消收藏' : '收藏';
+  starBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleStar(state.selectedFeedId, article.id);
+  });
+  titleRow.appendChild(starBtn);
+
   const delBtn = el('button', 'article-delete', '删除');
   delBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -204,6 +231,20 @@ async function deleteArticle(articleId) {
   await setStorageSelf({ deleted });
   renderChannels();
   renderArticles();
+}
+
+async function toggleStar(feedId, articleId) {
+  if (!feedId) return;
+  const articles = await RSSLib.loadArticles();
+  const list = articles[feedId] || [];
+  const target = list.find(x => x.id === articleId);
+  if (!target) return;
+  target.starred = !target.starred;
+  state.articles = articles;
+  await saveArticlesSelf({ [feedId]: list });
+  renderChannels();
+  if (state.selectedFeedId === feedId) renderArticles();
+  renderStarred();
 }
 
 function renderChannelHeader() {
@@ -369,6 +410,85 @@ async function openArticle(article, rowEl) {
   }
 }
 
+function renderStarredItem(article) {
+  const item = el('div', 'article' + (article.read ? ' read' : ''));
+
+  const titleRow = el('div', 'article-title-row');
+  titleRow.appendChild(el('span', 'article-title', article.title || '(无标题)'));
+
+  const unstarBtn = el('button', 'article-star starred', '★');
+  unstarBtn.title = '取消收藏';
+  unstarBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleStar(article.feedId, article.id);
+  });
+  titleRow.appendChild(unstarBtn);
+  item.appendChild(titleRow);
+
+  const metaLine = [];
+  if (article.feedName) metaLine.push(article.feedName);
+  if (article.pubDate) metaLine.push(new Date(article.pubDate).toLocaleString());
+  if (metaLine.length) item.appendChild(el('div', 'article-date', metaLine.join(' · ')));
+
+  if (article.summary) {
+    item.appendChild(el('div', 'article-summary', article.summary));
+  }
+  item.addEventListener('click', () => chrome.tabs.create({ url: article.link }));
+  return item;
+}
+
+function appendStarredRange(from, to) {
+  const box = document.getElementById('starred');
+  if (!box) return;
+  const more = document.getElementById('starred-load-more');
+  const frag = document.createDocumentFragment();
+  for (let i = from; i < to; i++) frag.appendChild(renderStarredItem(state.starredSorted[i]));
+  box.insertBefore(frag, more || null);
+}
+
+function ensureStarredLoadMore() {
+  const box = document.getElementById('starred');
+  if (!box) return;
+  const existing = document.getElementById('starred-load-more');
+  if (state.renderedStarred < state.starredSorted.length) {
+    if (!existing) {
+      const more = el('div', 'list-empty', '滚动加载更多...');
+      more.id = 'starred-load-more';
+      box.appendChild(more);
+    }
+  } else if (existing) {
+    existing.remove();
+  }
+}
+
+function onStarredScroll() {
+  const box = document.getElementById('starred');
+  if (!box) return;
+  if (box.scrollTop + box.clientHeight < box.scrollHeight - 40) return;
+  if (state.renderedStarred >= state.starredSorted.length) return;
+  const from = state.renderedStarred;
+  const to = Math.min(from + PAGE_SIZE, state.starredSorted.length);
+  appendStarredRange(from, to);
+  state.renderedStarred = to;
+  ensureStarredLoadMore();
+}
+
+function renderStarred() {
+  const box = document.getElementById('starred');
+  if (!box) return;
+  box.textContent = '';
+  state.starredSorted = collectStarred();
+  if (!state.starredSorted.length) {
+    box.appendChild(el('div', 'list-empty', '还没有收藏的文章'));
+    return;
+  }
+  state.renderedStarred = Math.min(state.renderedStarred || PAGE_SIZE, state.starredSorted.length);
+  if (state.renderedStarred < PAGE_SIZE) state.renderedStarred = Math.min(PAGE_SIZE, state.starredSorted.length);
+  appendStarredRange(0, state.renderedStarred);
+  ensureStarredLoadMore();
+  box.onscroll = onStarredScroll;
+}
+
 async function reload() {
   const data = await getStorage(['feeds']);
   state.feeds = data.feeds || [];
@@ -381,6 +501,7 @@ async function reload() {
   }
   renderChannels();
   renderArticles();
+  renderStarred();
   renderFeedList();
 }
 
@@ -712,6 +833,7 @@ function selectTab(name) {
   if (!matched) return selectTab('reader');
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.getElementById('view-' + name).classList.add('active');
+  if (name === 'starred') renderStarred();
   if (name === 'feeds' || name === 'settings') renderFeedList();
   if (name === 'feeds') renderDiscover();
 }

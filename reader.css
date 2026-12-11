@@ -58,6 +58,20 @@ body {
   flex-direction: row;
 }
 
+#view-starred {
+  flex-direction: column;
+}
+
+.starred-pane {
+  flex: 1;
+  min-height: 0;
+  max-width: 900px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
 .channels-pane {
   width: 286px;
   border-right: 1px solid #eaeef2;
@@ -328,6 +342,30 @@ body {
 .article:hover .article-delete { visibility: visible; }
 
 .article-delete:hover { background: #fbeaea; }
+
+.article-star {
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 1;
+  color: #b0b6bd;
+  background: #fff;
+  border: 1px solid #d0d7de;
+  border-radius: 5px;
+  padding: 3px 7px;
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.article:hover .article-star { visibility: visible; }
+
+.article-star.starred {
+  visibility: visible;
+  color: #e6781e;
+  border-color: #f0c79a;
+  background: #fff8f0;
+}
+
+.article-star:hover { background: #fff4ea; }
 
 .article-toggle {
   flex-shrink: 0;
