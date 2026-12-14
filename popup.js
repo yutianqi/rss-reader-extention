@@ -27,30 +27,23 @@ function flattenUnread(articles, feedNameById) {
 }
 
 async function markRead(feedId, articleId) {
-  const articles = await RSSLib.loadArticles();
-  const list = articles[feedId] || [];
-  const target = list.find(x => x.id === articleId);
-  if (target) {
-    target.read = true;
-    await RSSLib.saveArticles({ [feedId]: list });
-  }
+  const list = await RSSLib.loadFeedArticles(feedId);
+  const next = RSSLib.patchArticle(list, articleId, { read: true });
+  await RSSLib.saveFeedArticles(feedId, next);
 }
 
 async function toggleStar(feedId, articleId) {
-  const articles = await RSSLib.loadArticles();
-  const list = articles[feedId] || [];
+  const list = await RSSLib.loadFeedArticles(feedId);
   const target = list.find(x => x.id === articleId);
   if (!target) return;
-  target.starred = !target.starred;
-  await RSSLib.saveArticles({ [feedId]: list });
+  const next = RSSLib.patchArticle(list, articleId, { starred: !target.starred });
+  await RSSLib.saveFeedArticles(feedId, next);
 }
 
 async function deleteArticle(feedId, articleId) {
-  const articles = await RSSLib.loadArticles();
-  const list = articles[feedId] || [];
-  const idx = list.findIndex(x => x.id === articleId);
-  if (idx === -1) return;
-  list.splice(idx, 1);
+  const list = await RSSLib.loadFeedArticles(feedId);
+  if (!list.some(x => x.id === articleId)) return;
+  const next = RSSLib.removeArticle(list, articleId);
 
   const data = await getStorage(['deleted']);
   const deleted = data.deleted || {};
@@ -58,7 +51,7 @@ async function deleteArticle(feedId, articleId) {
   if (!delList.includes(articleId)) delList.push(articleId);
   deleted[feedId] = delList.slice(-2000);
 
-  await RSSLib.saveArticles({ [feedId]: list });
+  await RSSLib.saveFeedArticles(feedId, next);
   await setStorage({ deleted });
 }
 

@@ -89,3 +89,31 @@ test('deleted ids also pruned from existing', () => {
   const out = RSSLib.mergeArticles(existing, [], 200, new Set(['a']));
   assert.strictEqual(out.length, 0);
 });
+
+test('starred articles capped at starred limit, oldest evicted', () => {
+  const existing = [];
+  for (let i = 0; i < 10; i++) {
+    existing.push({ id: 's' + i, title: 'S' + i, link: 'l', pubDate: i, starred: true });
+  }
+  const out = RSSLib.mergeArticles(existing, [], 200, undefined, 5);
+  const starred = out.filter(x => x.starred);
+  assert.strictEqual(starred.length, 5);
+  assert.deepStrictEqual(starred.map(x => x.pubDate).sort((a, b) => a - b), [5, 6, 7, 8, 9]);
+});
+
+test('starred cap does not affect non-starred room beyond max', () => {
+  const existing = [
+    { id: 's0', title: 'S', link: 'l', pubDate: 100, starred: true },
+    { id: 's1', title: 'S', link: 'l', pubDate: 101, starred: true }
+  ];
+  const incoming = Array.from({ length: 5 }, (_, i) => ({ id: 'i' + i, title: 'T', link: 'l', pubDate: i }));
+  const out = RSSLib.mergeArticles(existing, incoming, 3, undefined, 500);
+  assert.strictEqual(out.filter(x => x.starred).length, 2);
+  assert.strictEqual(out.filter(x => !x.starred).length, 1);
+});
+
+test('default starred limit keeps prior behavior for few starred', () => {
+  const existing = [{ id: 'a', title: 'A', link: 'l', pubDate: 1, starred: true }];
+  const out = RSSLib.mergeArticles(existing, [], 200);
+  assert.strictEqual(out.filter(x => x.starred).length, 1);
+});

@@ -1,7 +1,9 @@
-importScripts('lib/id.js', 'lib/parser.js', 'lib/merge.js', 'lib/validate.js', 'lib/discover.js', 'lib/store.js');
+importScripts('lib/id.js', 'lib/parser.js', 'lib/merge.js', 'lib/validate.js', 'lib/discover.js', 'lib/store.js', 'lib/debounce.js', 'lib/pool.js', 'lib/article.js');
 
 const REFRESH_MIN = 10;
 const RETENTION = 200;
+const FETCH_TIMEOUT_MS = 30000;
+const REFRESH_CONCURRENCY = 5;
 const ALARM_NAME = 'refresh';
 const MENU_OPEN = 'open-reader';
 const MENU_MANAGE = 'manage';
@@ -24,8 +26,20 @@ function resolveIcon(rawIcon, feedUrl) {
   }
 }
 
+function fetchWithTimeout(url, options) {
+  const opts = Object.assign({}, options);
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    opts.signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+    return fetch(url, opts);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  opts.signal = controller.signal;
+  return fetch(url, opts).finally(() => clearTimeout(timer));
+}
+
 async function fetchFeed(feed) {
-  const res = await fetch(feed.url, { cache: 'no-store' });
+  const res = await fetchWithTimeout(feed.url, { cache: 'no-store' });
   if (!res.ok) throw new Error('HTTP ' + res.status);
   const text = await res.text();
   if (!text || !text.trim()) throw new Error('响应为空');
@@ -42,19 +56,69 @@ async function fetchFeed(feed) {
   }
 }
 
-async function updateBadge() {
-  const articles = await RSSLib.loadArticles();
-  let count = 0;
-  for (const feedId of Object.keys(articles)) {
-    for (const a of articles[feedId] || []) {
-      if (!a.read) count++;
-    }
-  }
+const UNREAD_SUMMARY_KEY = 'unreadSummary';
+
+function applyBadge(summary) {
+  const count = RSSLib.totalUnread(summary);
   chrome.action.setBadgeText({ text: count > 0 ? String(count) : '' });
   chrome.action.setBadgeBackgroundColor({ color: '#e6781e' });
 }
 
+async function updateBadge() {
+  const data = await getStorage([UNREAD_SUMMARY_KEY]);
+  let summary = data[UNREAD_SUMMARY_KEY];
+  if (!summary || typeof summary !== 'object') {
+    summary = RSSLib.summarizeUnread(await RSSLib.loadArticles());
+    await setStorage({ [UNREAD_SUMMARY_KEY]: summary });
+  }
+  applyBadge(summary);
+}
+
+let pendingChanges = null;
+
+async function flushBadgeChanges() {
+  const changes = pendingChanges;
+  pendingChanges = null;
+  if (!changes) return;
+  const data = await getStorage([UNREAD_SUMMARY_KEY]);
+  let summary = data[UNREAD_SUMMARY_KEY];
+  if (!summary || typeof summary !== 'object') {
+    summary = RSSLib.summarizeUnread(await RSSLib.loadArticles());
+  }
+  summary = RSSLib.summaryFromChanges(summary, changes);
+  await setStorage({ [UNREAD_SUMMARY_KEY]: summary });
+  applyBadge(summary);
+}
+
+const flushBadgeChangesDebounced = RSSLib.debounce(flushBadgeChanges, 400);
+
+function onArticlesChanged(changes) {
+  let touched = false;
+  const pending = pendingChanges || {};
+  for (const key of Object.keys(changes)) {
+    if (key === 'articles' || RSSLib.isFeedKey(key)) {
+      pending[key] = changes[key];
+      touched = true;
+    }
+  }
+  if (!touched) return;
+  pendingChanges = pending;
+  flushBadgeChangesDebounced();
+}
+
+let refreshing = false;
+
 async function refreshAll() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    await refreshAllInner();
+  } finally {
+    refreshing = false;
+  }
+}
+
+async function refreshAllInner() {
   const data = await getStorage(['feeds']);
   const feeds = data.feeds || [];
   const activeFeeds = feeds.filter(f => f.enabled !== false);
@@ -63,11 +127,13 @@ async function refreshAll() {
   const descriptions = {};
   const icons = {};
   const siteUrls = {};
-  const results = await Promise.allSettled(
-    activeFeeds.map(async (feed) => {
+  const results = await RSSLib.runPool(
+    activeFeeds,
+    async (feed) => {
       const parsed = await fetchFeed(feed);
       return { id: feed.id, articles: parsed.articles, description: parsed.description, icon: parsed.icon, siteUrl: parsed.siteUrl };
-    })
+    },
+    REFRESH_CONCURRENCY
   );
 
   const feedUpdates = new Map();
@@ -276,8 +342,7 @@ chrome.runtime.onStartup.addListener(() => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
-  const touchedArticles = Object.keys(changes).some(k => k === 'articles' || RSSLib.isFeedKey(k));
-  if (touchedArticles) updateBadge();
+  onArticlesChanged(changes);
 });
 
 updateBadge();

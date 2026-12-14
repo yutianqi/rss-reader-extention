@@ -33,6 +33,16 @@ function saveArticlesSelf(partialMap) {
   return RSSLib.saveArticles(partialMap);
 }
 
+function saveFeedArticlesSelf(feedId, list) {
+  state.selfChangeSkips++;
+  return RSSLib.saveFeedArticles(feedId, list);
+}
+
+function removeArticleKeysSelf(feedIds) {
+  if (feedIds && feedIds.length) state.selfChangeSkips += feedIds.length;
+  return RSSLib.removeArticleKeys(feedIds);
+}
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -41,29 +51,17 @@ function el(tag, className, text) {
 }
 
 function unreadCount(feedId) {
-  return (state.articles[feedId] || []).filter(a => !a.read).length;
+  return RSSLib.countUnread(state.articles[feedId]);
 }
 
 function sortedArticles(feedId) {
   return (state.articles[feedId] || []).slice().sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0));
 }
 
-function feedNameById(feedId) {
-  const feed = state.feeds.find(f => f.id === feedId);
-  return feed ? feed.name : '';
-}
-
 function collectStarred() {
-  const items = [];
-  for (const feedId of Object.keys(state.articles || {})) {
-    for (const a of state.articles[feedId] || []) {
-      if (a.starred) {
-        items.push(Object.assign({ feedId, feedName: feedNameById(feedId) }, a));
-      }
-    }
-  }
-  items.sort((a, b) => (b.pubDate || 0) - (a.pubDate || 0));
-  return items;
+  const names = {};
+  for (const f of state.feeds) names[f.id] = f.name;
+  return RSSLib.collectStarredFromMap(state.articles, names);
 }
 
 function latestPubDate(feedId) {  const list = state.articles[feedId] || [];
@@ -199,13 +197,12 @@ function renderArticleItem(article) {
 async function toggleArticleRead(articleId, read) {
   const feedId = state.selectedFeedId;
   if (!feedId) return;
-  const articles = await RSSLib.loadArticles();
-  const list = articles[feedId] || [];
+  const list = await RSSLib.loadFeedArticles(feedId);
   const target = list.find(x => x.id === articleId);
   if (!target) return;
-  target.read = read;
-  state.articles = articles;
-  await saveArticlesSelf({ [feedId]: list });
+  const next = RSSLib.patchArticle(list, articleId, { read });
+  state.articles[feedId] = next;
+  await saveFeedArticlesSelf(feedId, next);
   renderChannels();
   renderChannelHeader();
   renderArticles();
@@ -216,18 +213,16 @@ async function deleteArticle(articleId) {
   if (!feedId) return;
   const data = await getStorage(['deleted']);
   const deleted = data.deleted || {};
-  const articles = await RSSLib.loadArticles();
-  const list = articles[feedId] || [];
-  const idx = list.findIndex(x => x.id === articleId);
-  if (idx === -1) return;
-  list.splice(idx, 1);
+  const list = await RSSLib.loadFeedArticles(feedId);
+  if (!list.some(x => x.id === articleId)) return;
+  const next = RSSLib.removeArticle(list, articleId);
 
   const delList = deleted[feedId] || [];
   if (!delList.includes(articleId)) delList.push(articleId);
   deleted[feedId] = delList.slice(-2000);
 
-  state.articles = articles;
-  await saveArticlesSelf({ [feedId]: list });
+  state.articles[feedId] = next;
+  await saveFeedArticlesSelf(feedId, next);
   await setStorageSelf({ deleted });
   renderChannels();
   renderArticles();
@@ -235,13 +230,12 @@ async function deleteArticle(articleId) {
 
 async function toggleStar(feedId, articleId) {
   if (!feedId) return;
-  const articles = await RSSLib.loadArticles();
-  const list = articles[feedId] || [];
+  const list = await RSSLib.loadFeedArticles(feedId);
   const target = list.find(x => x.id === articleId);
   if (!target) return;
-  target.starred = !target.starred;
-  state.articles = articles;
-  await saveArticlesSelf({ [feedId]: list });
+  const next = RSSLib.patchArticle(list, articleId, { starred: !target.starred });
+  state.articles[feedId] = next;
+  await saveFeedArticlesSelf(feedId, next);
   renderChannels();
   if (state.selectedFeedId === feedId) renderArticles();
   renderStarred();
@@ -330,11 +324,10 @@ async function refreshCurrentFeed(btn) {
 async function markAllRead() {
   const feedId = state.selectedFeedId;
   if (!feedId) return;
-  const articles = await RSSLib.loadArticles();
-  const list = articles[feedId] || [];
-  for (const a of list) a.read = true;
-  state.articles = articles;
-  await saveArticlesSelf({ [feedId]: list });
+  const list = await RSSLib.loadFeedArticles(feedId);
+  const next = list.map(a => Object.assign({}, a, { read: true }));
+  state.articles[feedId] = next;
+  await saveFeedArticlesSelf(feedId, next);
   renderChannels();
   renderChannelHeader();
   renderArticles();
@@ -397,14 +390,13 @@ async function openArticle(article, rowEl) {
   if (article.link) chrome.tabs.create({ url: article.link });
   const feedId = state.selectedFeedId;
   if (!feedId) return;
-  const articles = await RSSLib.loadArticles();
-  const list = articles[feedId] || [];
+  const list = await RSSLib.loadFeedArticles(feedId);
   const target = list.find(x => x.id === article.id);
   if (target && !target.read) {
-    target.read = true;
+    const next = RSSLib.patchArticle(list, article.id, { read: true });
     article.read = true;
-    state.articles = articles;
-    await saveArticlesSelf({ [feedId]: list });
+    state.articles[feedId] = next;
+    await saveFeedArticlesSelf(feedId, next);
     if (rowEl && rowEl.parentNode) rowEl.replaceWith(renderArticleItem(article));
     renderChannels();
   }
@@ -504,6 +496,8 @@ async function reload() {
   renderStarred();
   renderFeedList();
 }
+
+const reloadDebounced = RSSLib.debounce(reload, 400);
 
 function renderImportResult(resp) {
   const box = document.getElementById('import-result');
@@ -625,6 +619,8 @@ function renderFeedList() {
     box.appendChild(renderFeedRow(feed));
   }
 }
+
+const renderFeedListDebounced = RSSLib.debounce(renderFeedList, 150);
 
 function renderFeedRow(feed) {
   const row = el('div', 'feed-row');
@@ -772,7 +768,7 @@ async function deleteFeed(feedId) {
   const feeds = (data.feeds || []).filter(f => f.id !== feedId);
   const deleted = data.deleted || {};
   delete deleted[feedId];
-  await RSSLib.removeArticleKeys([feedId]);
+  await removeArticleKeysSelf([feedId]);
   await setStorageSelf({ feeds, deleted });
   if (state.selectedFeedId === feedId) state.selectedFeedId = null;
   reload();
@@ -867,7 +863,7 @@ function init() {
   });
   document.getElementById('feed-search').addEventListener('input', (e) => {
     state.feedSearchQuery = e.target.value;
-    renderFeedList();
+    renderFeedListDebounced();
   });
   document.getElementById('import-btn').addEventListener('click', importSubscriptions);
   document.getElementById('export-btn').addEventListener('click', exportBackup);
@@ -886,7 +882,7 @@ function init() {
       state.selfChangeSkips--;
       return;
     }
-    reload();
+    reloadDebounced();
   });
   reload();
 }

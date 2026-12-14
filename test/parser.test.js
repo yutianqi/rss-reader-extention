@@ -197,3 +197,37 @@ test('extracts siteUrl from Atom alternate link', () => {
   const r = RSSLib.parseFeed(xml, 0);
   assert.strictEqual(r.siteUrl, 'https://v.com/');
 });
+
+test('clampFeedInput truncates over-limit input to MAX_FEED_BYTES', () => {
+  const big = 'a'.repeat(RSSLib.MAX_FEED_BYTES + 100);
+  const clamped = RSSLib.clampFeedInput(big);
+  assert.strictEqual(clamped.length, RSSLib.MAX_FEED_BYTES);
+});
+
+test('clampFeedInput leaves small input intact', () => {
+  const s = '<rss><channel></channel></rss>';
+  assert.strictEqual(RSSLib.clampFeedInput(s), s);
+});
+
+test('rejects feed whose item close tags are missing (truncated)', () => {
+  const xml = `<rss version="2.0"><channel><title>T</title>
+  <item><title>A</title><link>https://a/1</link>
+  <item><title>B</title><link>https://a/2</link>
+  </channel></rss>`;
+  assert.throws(() => RSSLib.parseFeed(xml, 0), /not_feed/);
+});
+
+test('accepts well-formed feed with matched item tags', () => {
+  const xml = `<rss version="2.0"><channel><title>T</title>
+  <item><title>A</title><link>https://a/1</link></item>
+  <item><title>B</title><link>https://a/2</link></item>
+  </channel></rss>`;
+  assert.doesNotThrow(() => RSSLib.parseFeed(xml, 0));
+});
+
+test('rejects atom feed whose entry close tags are missing', () => {
+  const xml = `<feed xmlns="http://www.w3.org/2005/Atom"><title>V</title>
+  <entry><title>E1</title><id>e1</id>
+  <entry><title>E2</title><id>e2</id></feed>`;
+  assert.throws(() => RSSLib.parseFeed(xml, 0), /not_feed/);
+});
