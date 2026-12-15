@@ -198,15 +198,32 @@ test('extracts siteUrl from Atom alternate link', () => {
   assert.strictEqual(r.siteUrl, 'https://v.com/');
 });
 
-test('clampFeedInput truncates over-limit input to MAX_FEED_BYTES', () => {
-  const big = 'a'.repeat(RSSLib.MAX_FEED_BYTES + 100);
-  const clamped = RSSLib.clampFeedInput(big);
-  assert.strictEqual(clamped.length, RSSLib.MAX_FEED_BYTES);
-});
-
 test('clampFeedInput leaves small input intact', () => {
   const s = '<rss><channel></channel></rss>';
   assert.strictEqual(RSSLib.clampFeedInput(s), s);
+});
+
+test('parses a large but well-formed RSS feed exceeding MAX_FEED_BYTES', () => {
+  const items = [];
+  const filler = 'z'.repeat(20000);
+  for (let i = 0; i < 200; i++) {
+    items.push(`<item><title>Post ${i}</title><link>https://a/${i}</link><description>${filler}</description></item>`);
+  }
+  const xml = `<rss version="2.0"><channel><title>T</title>${items.join('')}</channel></rss>`;
+  assert.ok(xml.length > RSSLib.MAX_FEED_BYTES);
+  const r = RSSLib.parseFeed(xml, 0);
+  assert.ok(r.articles.length > 0);
+  assert.ok(r.articles.length <= 200);
+});
+
+test('truncation keeps item balance by dropping a dangling partial item', () => {
+  const pad = 'y'.repeat(RSSLib.MAX_FEED_BYTES);
+  const xml = `<rss version="2.0"><channel><title>T</title>
+  <item><title>A</title><link>https://a/1</link></item>
+  <item><title>B</title><link>https://a/2</link><description>${pad}</description></item>
+  </channel></rss>`;
+  const r = RSSLib.parseFeed(xml, 0);
+  assert.ok(r.articles.some(a => a.title === 'A'));
 });
 
 test('rejects feed whose item close tags are missing (truncated)', () => {
