@@ -84,3 +84,31 @@ test('mergeBackup merges existing deleted records with backup', () => {
   const out = RSSLib.mergeBackup(current, {}, { feeds: [], articles: {}, deleted: {} }, { f1: ['z'] });
   assert.deepStrictEqual(out.deleted.f1, ['z']);
 });
+
+test('mergeBackup restores starred state on existing articles', () => {
+  const currentFeeds = [{ id: 'f1', name: 'A', url: 'https://a/feed' }];
+  const currentArticles = { f1: [
+    { id: 'a1', title: 'T1', link: 'l1', pubDate: 2, read: true, starred: false },
+    { id: 'a2', title: 'T2', link: 'l2', pubDate: 1, read: false, starred: false }
+  ] };
+  const backup = {
+    feeds: [{ id: 'old', name: 'A', url: 'https://a/feed' }],
+    articles: { old: [
+      { id: 'a1', title: 'T1', link: 'l1', pubDate: 2, read: true, starred: true },
+      { id: 'a2', title: 'T2', link: 'l2', pubDate: 1, read: false, starred: false }
+    ] }
+  };
+  const out = RSSLib.mergeBackup(currentFeeds, currentArticles, backup);
+  assert.strictEqual(out.articles.f1.find(a => a.id === 'a1').starred, true);
+  assert.strictEqual(out.articles.f1.find(a => a.id === 'a2').starred, false);
+});
+
+test('mergeBackup restores starred state on newly added articles', () => {
+  const backup = {
+    feeds: [{ id: 'old', name: 'B', url: 'https://b/feed' }],
+    articles: { old: [{ id: 'b1', title: 'T', link: 'l', pubDate: 5, read: false, starred: true }] }
+  };
+  const out = RSSLib.mergeBackup([], {}, backup);
+  const restoredFeed = out.feeds.find(f => f.url === 'https://b/feed');
+  assert.strictEqual(out.articles[restoredFeed.id][0].starred, true);
+});
