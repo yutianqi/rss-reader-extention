@@ -637,7 +637,10 @@ function renderFeedRow(feed) {
   toggleInput.addEventListener('change', () => toggleFeedEnabled(feed.id, toggleInput.checked));
 
   const nameEl = el('span', 'feed-name', feed.name);
-  const urlEl = el('span', 'feed-url', feed.url);
+  const urlEl = el('a', 'feed-url', feed.url);
+  urlEl.href = feed.url;
+  urlEl.target = '_blank';
+  urlEl.rel = 'noopener';
   urlEl.title = feed.url;
 
   const info = el('div', 'feed-info');
@@ -663,9 +666,12 @@ function renderFeedRow(feed) {
   const actions = el('div', 'feed-actions');
   const editBtn = el('button', '', '编辑');
   editBtn.addEventListener('click', () => startEditFeed(feed, row));
+  const refreshBtn = el('button', '', '刷新');
+  refreshBtn.addEventListener('click', () => refreshFeedRow(feed.id, refreshBtn));
   const del = el('button', 'danger', '删除');
   del.addEventListener('click', () => deleteFeed(feed.id));
   actions.appendChild(editBtn);
+  actions.appendChild(refreshBtn);
   actions.appendChild(del);
 
   row.appendChild(toggle);
@@ -674,6 +680,22 @@ function renderFeedRow(feed) {
   row.appendChild(statusEl);
   row.appendChild(actions);
   return row;
+}
+
+async function refreshFeedRow(feedId, btn) {
+  if (!feedId) return;
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '刷新中…';
+  await new Promise((resolve) => {
+    chrome.runtime.sendMessage({ type: 'refreshFeed', feedId }, () => {
+      void chrome.runtime.lastError;
+      resolve();
+    });
+  });
+  btn.disabled = false;
+  btn.textContent = orig;
+  await reload();
 }
 
 async function toggleFeedEnabled(feedId, enabled) {

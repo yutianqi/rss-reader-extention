@@ -636,6 +636,13 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.feed-url:hover {
+  color: #0969da;
+  text-decoration: underline;
 }
 
 .edit-error {
@@ -726,6 +733,11 @@ body {
 
 .feed-row button.danger { color: #cf222e; }
 .feed-row button:hover { background: #f6f8fa; }
+.feed-row button:disabled {
+  opacity: 0.6;
+  cursor: default;
+  background: #fff;
+}
 
 .feed-row .error-tag {
   font-size: 11px;
