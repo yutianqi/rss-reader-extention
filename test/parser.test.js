@@ -190,6 +190,16 @@ test('extracts siteUrl from RSS channel link', () => {
   assert.strictEqual(r.siteUrl, 'https://site.com/');
 });
 
+test('RSS siteUrl ignores a preceding self-closing atom:link', () => {
+  const xml = `<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
+  <title>T</title>
+  <atom:link href="https://feeds.feedburner.com/xblog" rel="self" type="application/rss+xml"/>
+  <link>https://justyy.com</link>
+  <item><title>A</title><link>https://justyy.com/1</link></item></channel></rss>`;
+  const r = RSSLib.parseFeed(xml, 0);
+  assert.strictEqual(r.siteUrl, 'https://justyy.com');
+});
+
 test('extracts siteUrl from Atom alternate link', () => {
   const xml = `<feed xmlns="http://www.w3.org/2005/Atom"><title>V</title>
   <link rel="self" href="https://v.com/atom.xml"/><link rel="alternate" href="https://v.com/"/>

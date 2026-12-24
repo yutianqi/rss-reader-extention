@@ -75,8 +75,7 @@ function latestPubDate(feedId) {  const list = state.articles[feedId] || [];
 const channelRows = new Map();
 
 function iconFor(feed) {
-  if (feed.icon) return feed.icon;
-  try { return new URL('/favicon.ico', feed.url).href; } catch (e) { return ''; }
+  return RSSLib.resolveFeedIcon(feed.icon, feed.url, feed.siteUrl);
 }
 
 function getChannelRow(feed) {

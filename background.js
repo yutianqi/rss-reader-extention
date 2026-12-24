@@ -1,4 +1,4 @@
-importScripts('lib/id.js', 'lib/parser.js', 'lib/merge.js', 'lib/validate.js', 'lib/discover.js', 'lib/store.js', 'lib/debounce.js', 'lib/pool.js', 'lib/article.js');
+importScripts('lib/id.js', 'lib/parser.js', 'lib/merge.js', 'lib/validate.js', 'lib/discover.js', 'lib/store.js', 'lib/debounce.js', 'lib/pool.js', 'lib/article.js', 'lib/icon.js');
 
 const REFRESH_MIN = 10;
 const RETENTION = 200;
@@ -15,15 +15,6 @@ function getStorage(keys) {
 
 function setStorage(obj) {
   return new Promise((resolve) => chrome.storage.local.set(obj, resolve));
-}
-
-function resolveIcon(rawIcon, feedUrl) {
-  try {
-    if (rawIcon) return new URL(rawIcon, feedUrl).href;
-    return new URL('/favicon.ico', feedUrl).href;
-  } catch (e) {
-    return '';
-  }
 }
 
 function fetchWithTimeout(url, options) {
@@ -45,7 +36,7 @@ async function fetchFeed(feed) {
   if (!text || !text.trim()) throw new Error('响应为空');
   try {
     const parsed = RSSLib.parseFeed(text, Date.now());
-    parsed.icon = resolveIcon(parsed.icon, feed.url);
+    parsed.icon = RSSLib.resolveFeedIcon(parsed.icon, feed.url, parsed.siteUrl);
     return parsed;
   } catch (e) {
     if (e && e.message === 'not_feed') {
